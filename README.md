@@ -74,7 +74,7 @@ pytest
 
 ## Screenshot
 
-![Groq AI Assistant Chat UI](screenshot/Docker%20CICD.png)
+![Groq AI Assistant Chat UI](screenshot/Docker CICD.png)
 
 ## Author
 ASMA HASSAN
