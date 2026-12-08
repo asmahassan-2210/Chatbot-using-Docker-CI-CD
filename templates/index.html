@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Markdown styling inside assistant bubbles */
+    .prose pre {
+      background-color: #0f172a;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      overflow-x: auto;
+      margin: 0.5rem 0;
+      border: 1px solid #1e293b;
+    }
+    .prose code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.875rem;
+    }
+    .prose p { margin-bottom: 0.5rem; }
+    .prose p:last-child { margin-bottom: 0; }
+    .prose ul, .prose ol { margin-left: 1.25rem; margin-bottom: 0.5rem; }
+    .prose ul { list-style-type: disc; }
+    .prose ol { list-style-type: decimal; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col font-sans antialiased">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white shadow-md">
+        AI
+      </div>
+      <div>
+        <h1 class="text-base font-semibold tracking-tight">Groq AI Assistant</h1>
+        <p class="text-xs text-slate-400">Powered by Flask &amp; Groq</p>
+      </div>
+    </div>
+    <button
+      id="clear-btn"
+      class="text-xs px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+    >
+      Clear Chat
+    </button>
+  </header>
+
+  <!-- Chat Container -->
+  <main id="chat-box" class="flex-1 overflow-y-auto px-4 py-6 space-y-6">
+    <div class="max-w-3xl mx-auto space-y-6" id="messages-container">
+      <!-- Welcome Message -->
+      <div class="flex items-start gap-3">
+        <div class="w-8 h-8 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-xs font-bold">
+          AI
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl rounded-tl-sm px-4 py-3 text-sm leading-relaxed text-slate-200 max-w-[85%]">
+          Hello! How can I help you today?
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Input Area -->
+  <footer class="border-t border-slate-800 bg-slate-900/90 px-4 py-4">
+    <form id="chat-form" class="max-w-3xl mx-auto relative flex items-end gap-2">
+      <textarea
+        id="user-input"
+        rows="1"
+        placeholder="Send a message..."
+        class="w-full resize-none rounded-xl bg-slate-800 border border-slate-700 px-4 py-3 pr-12 text-sm text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 max-h-40"
+        required
+      ></textarea>
+      <button
+        type="submit"
+        id="send-btn"
+        class="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium text-white transition flex-shrink-0 cursor-pointer"
+      >
+        Send
+      </button>
+    </form>
+  </footer>
+
+  <script>
+    const chatBox = document.getElementById("chat-box");
+    const messagesContainer = document.getElementById("messages-container");
+    const chatForm = document.getElementById("chat-form");
+    const userInput = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+    const clearBtn = document.getElementById("clear-btn");
+
+    // Stores { role: "user" | "assistant", content: "..." }
+    let conversationHistory = [];
+
+    // Auto-resize textarea
+    userInput.addEventListener("input", () => {
+      userInput.style.height = "auto";
+      userInput.style.height = userInput.scrollHeight + "px";
+    });
+
+    // Submit on Enter (Shift+Enter for new line)
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        chatForm.dispatchEvent(new Event("submit"));
+      }
+    });
+
+    clearBtn.addEventListener("click", () => {
+      conversationHistory = [];
+      messagesContainer.innerHTML = `
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-xs font-bold">AI</div>
+          <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl rounded-tl-sm px-4 py-3 text-sm leading-relaxed text-slate-200 max-w-[85%]">
+            Chat cleared. How can I help you?
+          </div>
+        </div>
+      `;
+    });
+
+    function scrollToBottom() {
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendMessage(role, content, isError = false) {
+      const wrapper = document.createElement("div");
+      wrapper.className = role === "user"
+        ? "flex items-start justify-end gap-3"
+        : "flex items-start gap-3";
+
+      if (role === "user") {
+        const bubble = document.createElement("div");
+        bubble.className = "bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 text-sm leading-relaxed max-w-[85%] whitespace-pre-wrap";
+        bubble.textContent = content;
+        wrapper.appendChild(bubble);
+      } else {
+        const avatar = document.createElement("div");
+        avatar.className = "w-8 h-8 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-xs font-bold";
+        avatar.textContent = "AI";
+
+        const bubble = document.createElement("div");
+        bubble.className = isError
+          ? "bg-red-950/80 border border-red-800 text-red-200 rounded-2xl rounded-tl-sm px-4 py-3 text-sm leading-relaxed max-w-[85%]"
+          : "bg-slate-800/90 border border-slate-700/60 text-slate-200 rounded-2xl rounded-tl-sm px-4 py-3 text-sm leading-relaxed max-w-[85%] prose";
+
+        bubble.innerHTML = isError ? content : marked.parse(content);
+
+        wrapper.appendChild(avatar);
+        wrapper.appendChild(bubble);
+      }
+
+      messagesContainer.appendChild(wrapper);
+      scrollToBottom();
+    }
+
+    function showTypingIndicator() {
+      const indicator = document.createElement("div");
+      indicator.id = "typing-indicator";
+      indicator.className = "flex items-start gap-3";
+      indicator.innerHTML = `
+        <div class="w-8 h-8 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-xs font-bold">AI</div>
+        <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-slate-400 flex items-center gap-1">
+          <span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></span>
+          <span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce [animation-delay:0.15s]"></span>
+          <span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce [animation-delay:0.3s]"></span>
+        </div>
+      `;
+      messagesContainer.appendChild(indicator);
+      scrollToBottom();
+    }
+
+    function removeTypingIndicator() {
+      const indicator = document.getElementById("typing-indicator");
+      if (indicator) indicator.remove();
+    }
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = userInput.value.trim();
+      if (!text) return;
+
+      // Render user message & update state
+      appendMessage("user", text);
+      conversationHistory.push({ role: "user", content: text });
+
+      userInput.value = "";
+      userInput.style.height = "auto";
+      userInput.disabled = true;
+      sendBtn.disabled = true;
+      showTypingIndicator();
+
+      // Keep only the last 20 messages to match app.py validation
+      const payloadMessages = conversationHistory.slice(-20);
+
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: payloadMessages })
+        });
+
+        const data = await res.json();
+        removeTypingIndicator();
+
+        if (!res.ok) {
+          appendMessage("assistant", data.error || "Something went wrong.", true);
+          conversationHistory.pop(); // Remove failed prompt from history
+        } else {
+          appendMessage("assistant", data.response);
+          conversationHistory.push({ role: "assistant", content: data.response });
+        }
+      } catch (err) {
+        removeTypingIndicator();
+        appendMessage("assistant", "Network error: Could not reach the server.", true);
+        conversationHistory.pop();
+      } finally {
+        userInput.disabled = false;
+        sendBtn.disabled = false;
+        userInput.focus();
+      }
+    });
+  </script>
+</body>
+</html>
